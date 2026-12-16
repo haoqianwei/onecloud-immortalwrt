@@ -3,13 +3,25 @@ set -euo pipefail
 profile=$1
 target=openwrt/bin/targets/amlogic/meson8b
 shopt -s nullglob
-archives=("$target"/*rootfs.tar{,.gz})
+# ImmortalWrt also emits a device-specific targz archive without a manifest.
+# Only publish the rootfs sharing its prefix with the package inventory.
 manifests=("$target"/*.manifest)
-if (( ${#archives[@]} != 1 || ${#manifests[@]} != 1 )); then
-  echo "Expected one rootfs and one package manifest" >&2
+if (( ${#manifests[@]} != 1 )); then
+  echo "Expected one package manifest in $target" >&2
   ls -lh "$target"
   exit 1
 fi
+prefix=${manifests[0]%.manifest}
+archives=()
+for candidate in "$prefix"-rootfs.tar{,.gz}; do
+  if [[ -f $candidate ]]; then archives+=("$candidate"); fi
+done
+if (( ${#archives[@]} != 1 )); then
+  echo "Expected one rootfs matching ${manifests[0]}" >&2
+  ls -lh "$target"
+  exit 1
+fi
+echo "Packaging ${archives[0]} with ${manifests[0]}"
 mkdir out
 archive=out/immortalwrt-onecloud-rootfs.tar.gz
 if [[ ${archives[0]} == *.gz ]]; then
