@@ -31,24 +31,9 @@ docker network create -d macvlan \
   macnet
 ```
 
-### 2. 导入镜像并启动容器
+### 2. 直接拉取 GHCR 镜像并启动容器（推荐）
 
-**方式 A：从 GitHub Releases 导入 `tar.gz`**
-
-```bash
-docker import immortalwrt-onecloud-rootfs.tar.gz onecloud-immortalwrt:25.12
-
-docker run -d \
-  --name immortalwrt \
-  --restart always \
-  --network macnet \
-  --ip 192.168.1.250 \
-  --privileged \
-  onecloud-immortalwrt:25.12 \
-  /sbin/init
-```
-
-**方式 B：直接从 GHCR 拉取（仓库开启 `push_ghcr` 时）**
+> **首次使用提示**：第一次推送到 GHCR 后，如果包默认是私有的，去 GitHub 仓库右侧 **Packages → onecloud-immortalwrt → Package settings → Change visibility** 改为 **Public**，之后在 Armbian 上无需登录即可直接拉取。
 
 ```bash
 docker run -d \
@@ -57,8 +42,10 @@ docker run -d \
   --network macnet \
   --ip 192.168.1.250 \
   --privileged \
-  ghcr.io/<你的GitHub用户名>/<仓库名>:latest
+  ghcr.io/haoqianwei/onecloud-immortalwrt:latest
 ```
+
+*（备用方式：如果不想用 GHCR，也可从 Releases 下载 `immortalwrt-onecloud-rootfs.tar.gz`，执行 `docker import immortalwrt-onecloud-rootfs.tar.gz onecloud-immortalwrt:25.12` 后再 `docker run ... onecloud-immortalwrt:25.12 /sbin/init`。）*
 
 ### 3. 访问与按需安装软件
 
