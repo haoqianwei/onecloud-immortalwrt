@@ -1,0 +1,142 @@
+name: Build OneCloud ImmortalWrt Docker Rootfs
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "ImmortalWrt branch"
+        required: true
+        default: "openwrt-25.12"
+        type: string
+      lan_ip:
+        description: "Default container LAN IP"
+        required: true
+        default: "192.168.1.250"
+        type: string
+      lan_gw:
+        description: "Default main router gateway / DNS IP"
+        required: true
+        default: "192.168.1.1"
+        type: string
+      push_ghcr:
+        description: "Also push linux/arm/v7 image to GHCR"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo -E apt-get -qq update
+          sudo -E apt-get -qq install -y curl git build-essential
+          sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+
+      - name: Clone ImmortalWrt
+        run: |
+          git clone --depth 1 -b "${{ inputs.branch }}" https://github.com/immortalwrt/immortalwrt.git openwrt
+
+      - name: Inject amlogic/meson8b target and minimal config
+        run: |
+          cp -r target/linux/amlogic openwrt/target/linux/amlogic
+          cp config/onecloud.config openwrt/.config
+
+          mkdir -p openwrt/files/etc/uci-defaults
+          sed \
+            -e "s|__LAN_IP__|${{ inputs.lan_ip }}|g" \
+            -e "s|__LAN_GW__|${{ inputs.lan_gw }}|g" \
+            files/etc/uci-defaults/99-docker-init > openwrt/files/etc/uci-defaults/99-docker-init
+          chmod 755 openwrt/files/etc/uci-defaults/99-docker-init
+
+      - name: Update and install feeds
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure and download sources
+        working-directory: openwrt
+        run: |
+          make defconfig
+          make download -j$(nproc)
+          find dl -size -1024c -exec ls -l {} \; -delete
+
+      - name: Compile ImmortalWrt
+        working-directory: openwrt
+        run: |
+          make -j$(nproc) || make -j1 V=s
+
+      - name: Collect rootfs artifact
+        id: artifact
+        run: |
+          mkdir -p out
+          ROOTFS=$(find openwrt/bin/targets/amlogic/meson8b -maxdepth 1 -type f \( -name "*rootfs.tar.gz" -o -name "*rootfs.tar" \) | head -n 1)
+          if [ -z "$ROOTFS" ]; then
+            echo "Rootfs archive not found!"
+            ls -la openwrt/bin/targets/amlogic/meson8b
+            exit 1
+          fi
+
+          if [[ "$ROOTFS" == *.tar ]]; then
+            gzip -9 "$ROOTFS"
+            ROOTFS="${ROOTFS}.gz"
+          fi
+
+          cp "$ROOTFS" out/immortalwrt-onecloud-rootfs.tar.gz
+          cp openwrt/.config out/config.txt
+          (cd out && sha256sum immortalwrt-onecloud-rootfs.tar.gz > sha256sums.txt)
+
+          BUILD_DATE=$(TZ=Asia/Shanghai date +"%Y%m%d-%H%M")
+          echo "tag=${{ inputs.branch }}-${BUILD_DATE}" >> "$GITHUB_OUTPUT"
+          ls -lh out/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.artifact.outputs.tag }}
+          name: "ImmortalWrt ${{ inputs.branch }} (${{ steps.artifact.outputs.tag }})"
+          body: |
+            Minimal stock ImmortalWrt Docker rootfs for OneCloud WS1608 (`amlogic/meson8b`, `arm_cortex-a5_vfpv4`).
+
+            - **Branch**: `${{ inputs.branch }}`
+            - **Pre-installed plugins**: None (stock LuCI + zh-cn + `dnsmasq-full` + `curl`)
+            - **Default LAN IP**: `${{ inputs.lan_ip }}` (Gateway/DNS: `${{ inputs.lan_gw }}`, DHCP disabled)
+            - **Default root password**: Empty (set on first login)
+          files: |
+            out/immortalwrt-onecloud-rootfs.tar.gz
+            out/sha256sums.txt
+            out/config.txt
+
+      - name: Build and push Docker image to GHCR
+        if: ${{ inputs.push_ghcr }}
+        run: |
+          IMAGE_NAME="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          cat <<'EOF' > out/Dockerfile
+          FROM scratch
+          ADD immortalwrt-onecloud-rootfs.tar.gz /
+          CMD ["/sbin/init"]
+          EOF
+
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx create --use
+          docker buildx build \
+            --platform linux/arm/v7 \
+            --tag "${IMAGE_NAME}:latest" \
+            --tag "${IMAGE_NAME}:${{ steps.artifact.outputs.tag }}" \
+            --push \
+            out/

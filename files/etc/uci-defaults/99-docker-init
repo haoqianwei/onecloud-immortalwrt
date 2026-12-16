@@ -1,0 +1,26 @@
+#!/bin/sh
+# Minimal first-boot initialization for Docker side-router usage.
+# Runs once on container first boot and is automatically removed by ImmortalWrt.
+
+uci -q batch <<EOF
+set system.@system[0].hostname='OneCloud'
+set system.@system[0].timezone='CST-8'
+set system.@system[0].zonename='Asia/Shanghai'
+
+set network.lan.proto='static'
+set network.lan.ipaddr='__LAN_IP__'
+set network.lan.netmask='255.255.255.0'
+set network.lan.gateway='__LAN_GW__'
+delete network.lan.dns
+add_list network.lan.dns='__LAN_GW__'
+
+set dhcp.lan.ignore='1'
+delete dhcp.lan.dhcpv6
+delete dhcp.lan.ra
+EOF
+
+uci commit system
+uci commit network
+uci commit dhcp
+
+exit 0
