@@ -126,8 +126,9 @@ jobs:
         if: ${{ inputs.push_ghcr }}
         run: |
           IMAGE_NAME="ghcr.io/$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
-          cat <<'EOF' > out/Dockerfile
+          cat <<EOF > out/Dockerfile
           FROM scratch
+          LABEL org.opencontainers.image.source="https://github.com/${{ github.repository }}"
           ADD immortalwrt-onecloud-rootfs.tar.gz /
           CMD ["/sbin/init"]
           EOF
