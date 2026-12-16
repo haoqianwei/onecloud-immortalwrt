@@ -46,8 +46,14 @@ jobs:
           key: onecloud-v1-${{ hashFiles('openwrt/.upstream-ref', 'config/**', 'target/**') }}-${{ github.run_id }}
           restore-keys: |
             onecloud-v1-${{ hashFiles('openwrt/.upstream-ref', 'config/**', 'target/**') }}-
+      - name: Resolve mihomo release
+        if: inputs.profile == 'full' || github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api repos/MetaCubeX/mihomo/releases/latest > "$RUNNER_TEMP/mihomo-release.json"
       - name: Compile and verify
         env:
+          MIHOMO_RELEASE_FILE: ${{ runner.temp }}/mihomo-release.json
           PROFILE: ${{ inputs.profile || 'full' }}
         run: scripts/build.sh "$PROFILE"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

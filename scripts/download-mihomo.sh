@@ -2,7 +2,11 @@
 set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL --retry 3 https://api.github.com/repos/MetaCubeX/mihomo/releases/latest > "$tmp/release"
+if [[ -n ${MIHOMO_RELEASE_FILE:-} ]]; then
+  cp "$MIHOMO_RELEASE_FILE" "$tmp/release"
+else
+  curl -fsSL --retry 3 https://api.github.com/repos/MetaCubeX/mihomo/releases/latest > "$tmp/release"
+fi
 version=$(jq -er '.tag_name' "$tmp/release")
 [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
 asset=$(jq -ce --arg name "mihomo-linux-armv7-$version.gz" \
