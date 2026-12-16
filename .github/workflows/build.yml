@@ -3,10 +3,10 @@ name: Build OneCloud ImmortalWrt Docker Rootfs
 on:
   workflow_dispatch:
     inputs:
-      branch:
-        description: "ImmortalWrt branch"
+      ref:
+        description: "ImmortalWrt release tag or branch ('latest' = latest stable v25.12.x release)"
         required: true
-        default: "openwrt-25.12"
+        default: "latest"
         type: string
       lan_ip:
         description: "Default container LAN IP"
@@ -52,9 +52,28 @@ jobs:
           sudo -E apt-get -qq install -y curl git build-essential jq
           sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
 
+      - name: Resolve ImmortalWrt ref
+        id: resolve
+        run: |
+          if [ "${{ inputs.ref }}" = "latest" ]; then
+            RESOLVED_REF=$(git ls-remote --tags --refs https://github.com/immortalwrt/immortalwrt.git 'v25.12.*' \
+              | awk -F/ '{print $3}' \
+              | grep -E '^v25\.12\.[0-9]+$' \
+              | sort -V \
+              | tail -n 1)
+            if [ -z "$RESOLVED_REF" ]; then
+              echo "Failed to resolve latest v25.12.x release tag!"
+              exit 1
+            fi
+          else
+            RESOLVED_REF="${{ inputs.ref }}"
+          fi
+          echo "Using ImmortalWrt ref: $RESOLVED_REF"
+          echo "ref=$RESOLVED_REF" >> "$GITHUB_OUTPUT"
+
       - name: Clone ImmortalWrt
         run: |
-          git clone --depth 1 -b "${{ inputs.branch }}" https://github.com/immortalwrt/immortalwrt.git openwrt
+          git clone --depth 1 --branch "${{ steps.resolve.outputs.ref }}" https://github.com/immortalwrt/immortalwrt.git openwrt
 
       - name: Inject amlogic/meson8b target and first-boot files
         run: |
@@ -126,18 +145,18 @@ jobs:
           (cd out && sha256sum immortalwrt-onecloud-rootfs.tar.gz > sha256sums.txt)
 
           BUILD_DATE=$(TZ=Asia/Shanghai date +"%Y%m%d-%H%M")
-          echo "tag=${{ inputs.branch }}-${BUILD_DATE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${{ steps.resolve.outputs.ref }}-${BUILD_DATE}" >> "$GITHUB_OUTPUT"
           ls -lh out/
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.artifact.outputs.tag }}
-          name: "ImmortalWrt ${{ inputs.branch }} + OpenClash (${{ steps.artifact.outputs.tag }})"
+          name: "ImmortalWrt ${{ steps.resolve.outputs.ref }} + OpenClash (${{ steps.artifact.outputs.tag }})"
           body: |
             Minimal stock ImmortalWrt + OpenClash Docker rootfs for OneCloud WS1608 (`amlogic/meson8b`, `arm_cortex-a5_vfpv4`).
 
-            - **Branch**: `${{ inputs.branch }}`
+            - **Release / Ref**: `${{ steps.resolve.outputs.ref }}`
             - **Pre-installed plugins**: `luci-app-openclash` only (stock LuCI + zh-cn + `dnsmasq-full` + `curl`)
             - **Pre-bundled core**: `/etc/openclash/core/clash_meta` (`mihomo` `linux-armv7`, enabled=${{ inputs.bundle_meta_core }})
             - **Default LAN IP**: `${{ inputs.lan_ip }}` (Gateway/DNS: `${{ inputs.lan_gw }}`, DHCP disabled, LAN masq enabled)
@@ -163,6 +182,7 @@ jobs:
           docker buildx build \
             --platform linux/arm/v7 \
             --tag "${IMAGE_NAME}:latest" \
+            --tag "${IMAGE_NAME}:${{ steps.resolve.outputs.ref }}" \
             --tag "${IMAGE_NAME}:${{ steps.artifact.outputs.tag }}" \
             --push \
             out/

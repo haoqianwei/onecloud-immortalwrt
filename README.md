@@ -4,7 +4,7 @@
 
 ## 特点
 
-- **纯官方源码**：直接基于 [`immortalwrt/immortalwrt`](https://github.com/immortalwrt/immortalwrt) `openwrt-25.12` 分支编译，无个人魔改、无额外第三方 feeds。
+- **纯官方稳定版源码**：默认自动拉取 [`immortalwrt/immortalwrt`](https://github.com/immortalwrt/immortalwrt) 最新 `v25.12.x` 正式 Release Tag（如 `v25.12.2`，而非 SNAPSHOT 分支），无个人魔改、无额外第三方 feeds。
 - **仅预装 OpenClash**：保留官方原版 LuCI（Bootstrap 主题）+ 简体中文 + `luci-app-openclash`（及其运行所需的 `dnsmasq-full` / `curl` / `bash` / `ruby` 等基础依赖），其余全部留白。
 - **内置 Meta 核心**：构建时默认自动预置最新版 `mihomo`（`linux-armv7`）到 `/etc/openclash/core/clash_meta`，启动后无需再从 GitHub 下载内核。
 - **官方软件源原生匹配**：`CPU_SUBTYPE=vfpv4`，产出 `arm_cortex-a5_vfpv4` 架构，与 ImmortalWrt 25.12 官方 `apk` 软件源完全一致。
