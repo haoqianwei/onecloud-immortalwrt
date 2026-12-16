@@ -11,13 +11,18 @@ on:
       lan_ip:
         description: "Default container LAN IP"
         required: true
-        default: "192.168.1.250"
+        default: "192.168.31.250"
         type: string
       lan_gw:
         description: "Default main router gateway / DNS IP"
         required: true
-        default: "192.168.1.1"
+        default: "192.168.31.1"
         type: string
+      bundle_meta_core:
+        description: "Pre-bundle latest mihomo (clash_meta) armv7 core into /etc/openclash/core/clash_meta"
+        required: false
+        default: true
+        type: boolean
       push_ghcr:
         description: "Also push linux/arm/v7 image to GHCR"
         required: false
@@ -44,17 +49,16 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo -E apt-get -qq update
-          sudo -E apt-get -qq install -y curl git build-essential
+          sudo -E apt-get -qq install -y curl git build-essential jq
           sudo bash -c 'bash <(curl -sL https://build-scripts.immortalwrt.org/init_build_environment.sh)'
 
       - name: Clone ImmortalWrt
         run: |
           git clone --depth 1 -b "${{ inputs.branch }}" https://github.com/immortalwrt/immortalwrt.git openwrt
 
-      - name: Inject amlogic/meson8b target and minimal config
+      - name: Inject amlogic/meson8b target and first-boot files
         run: |
           cp -r target/linux/amlogic openwrt/target/linux/amlogic
-          cp config/onecloud.config openwrt/.config
 
           mkdir -p openwrt/files/etc/uci-defaults
           sed \
@@ -62,6 +66,22 @@ jobs:
             -e "s|__LAN_GW__|${{ inputs.lan_gw }}|g" \
             files/etc/uci-defaults/99-docker-init > openwrt/files/etc/uci-defaults/99-docker-init
           chmod 755 openwrt/files/etc/uci-defaults/99-docker-init
+
+      - name: Pre-bundle mihomo (clash_meta) armv7 core
+        if: ${{ inputs.bundle_meta_core }}
+        run: |
+          mkdir -p openwrt/files/etc/openclash/core
+          META_URL=$(curl -fsSL https://api.github.com/repos/MetaCubeX/mihomo/releases/latest \
+            | jq -r '.assets[] | select(.name | test("^mihomo-linux-armv7-v[0-9.]+\\.gz$")) | .browser_download_url' \
+            | head -n 1)
+          if [ -z "$META_URL" ]; then
+            echo "Failed to resolve mihomo linux-armv7 release URL!"
+            exit 1
+          fi
+          echo "Downloading clash_meta core from: $META_URL"
+          curl -fsSL "$META_URL" | gunzip > openwrt/files/etc/openclash/core/clash_meta
+          chmod 755 openwrt/files/etc/openclash/core/clash_meta
+          ls -lh openwrt/files/etc/openclash/core/clash_meta
 
       - name: Update and install feeds
         working-directory: openwrt
@@ -72,7 +92,11 @@ jobs:
       - name: Configure and download sources
         working-directory: openwrt
         run: |
+          cp ../config/onecloud.config .config
           make defconfig
+          grep -q "^CONFIG_PACKAGE_luci-app-openclash=y$" .config
+          grep -q "^CONFIG_PACKAGE_dnsmasq-full=y$" .config
+          grep -q "^CONFIG_PACKAGE_curl=y$" .config
           make download -j$(nproc)
           find dl -size -1024c -exec ls -l {} \; -delete
 
@@ -109,13 +133,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.artifact.outputs.tag }}
-          name: "ImmortalWrt ${{ inputs.branch }} (${{ steps.artifact.outputs.tag }})"
+          name: "ImmortalWrt ${{ inputs.branch }} + OpenClash (${{ steps.artifact.outputs.tag }})"
           body: |
-            Minimal stock ImmortalWrt Docker rootfs for OneCloud WS1608 (`amlogic/meson8b`, `arm_cortex-a5_vfpv4`).
+            Minimal stock ImmortalWrt + OpenClash Docker rootfs for OneCloud WS1608 (`amlogic/meson8b`, `arm_cortex-a5_vfpv4`).
 
             - **Branch**: `${{ inputs.branch }}`
-            - **Pre-installed plugins**: None (stock LuCI + zh-cn + `dnsmasq-full` + `curl`)
-            - **Default LAN IP**: `${{ inputs.lan_ip }}` (Gateway/DNS: `${{ inputs.lan_gw }}`, DHCP disabled)
+            - **Pre-installed plugins**: `luci-app-openclash` only (stock LuCI + zh-cn + `dnsmasq-full` + `curl`)
+            - **Pre-bundled core**: `/etc/openclash/core/clash_meta` (`mihomo` `linux-armv7`, enabled=${{ inputs.bundle_meta_core }})
+            - **Default LAN IP**: `${{ inputs.lan_ip }}` (Gateway/DNS: `${{ inputs.lan_gw }}`, DHCP disabled, LAN masq enabled)
             - **Default root password**: Empty (set on first login)
           files: |
             out/immortalwrt-onecloud-rootfs.tar.gz
