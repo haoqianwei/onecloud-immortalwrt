@@ -1,0 +1,29 @@
+name: 问题反馈
+description: 构建失败、网络或容器运行异常
+body:
+  - type: markdown
+    attributes:
+      value: 请先删除订阅地址、密码、令牌和隐私信息。安全问题请参考 SECURITY.md。
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境与版本
+      value: |
+        设备型号：
+        Armbian 版本与内核：
+        Docker 版本与网络模式：
+        镜像标签或构建链接：
+        OpenClash 版本（如适用）：
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤、预期结果和实际表现
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 脱敏日志
+      render: text

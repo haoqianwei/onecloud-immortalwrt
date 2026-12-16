@@ -1,0 +1,13 @@
+name: 功能建议
+description: 说明希望解决的实际问题
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用场景与当前困难
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案、替代办法和资源开销

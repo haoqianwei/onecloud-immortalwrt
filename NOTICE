@@ -1,0 +1,25 @@
+OneCloud ImmortalWrt
+
+本仓库自有构建脚本和配置采用 GPL-2.0-only。保留各文件中的原始版权和 SPDX 声明。
+生成的 rootfs 包含多个独立组件，具体许可请查看相应版本的上游源码。
+
+OpenWrt / ImmortalWrt
+https://github.com/openwrt/openwrt
+https://github.com/immortalwrt/immortalwrt
+https://github.com/immortalwrt/luci
+target/linux/amlogic/Makefile 保留 OpenWrt.org 版权声明。
+
+OneCloud DTS
+target/linux/amlogic/files/arch/arm/boot/dts/amlogic/meson8b-onecloud.dts
+Author: hzy <hzyitc@outlook.com> (GPL-2.0-only)
+两个内核补丁随本仓库初始提交 27e84c1 引入，原始提交与作者尚待核实。
+下列目录中的 903 和 904 补丁与本仓库逐字节一致，可供比对。
+https://github.com/lxhao61/OneCloud-OpenWrt/tree/a94b4030ecf42a3980713fe8b970008f98318de1/target/linux/amlogic/patches-6.12
+
+OpenClash
+https://github.com/vernesong/OpenClash
+
+mihomo
+https://github.com/MetaCubeX/mihomo
+
+发布附件中的 build-info.json、packages.manifest 和 feeds.buildinfo 记录构建来源及版本。

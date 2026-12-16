@@ -1,0 +1,19 @@
+services:
+  immortalwrt:
+    image: ${IMAGE:-ghcr.io/haoqianwei/onecloud-immortalwrt}:${IMAGE_TAG:-latest}
+    platform: linux/arm/v7
+    restart: unless-stopped
+    privileged: true
+    networks:
+      lan:
+        ipv4_address: ${CONTAINER_IP:-192.168.31.250}
+
+networks:
+  lan:
+    driver: macvlan
+    driver_opts:
+      parent: ${PARENT_INTERFACE:-eth0}
+    ipam:
+      config:
+        - subnet: ${SUBNET:-192.168.31.0/24}
+          gateway: ${GATEWAY:-192.168.31.1}

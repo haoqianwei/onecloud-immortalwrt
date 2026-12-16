@@ -4,3 +4,5 @@ out/
 *.tar.gz
 *.img
 *.img.xz
+
+.env

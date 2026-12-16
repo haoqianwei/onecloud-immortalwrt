@@ -1,0 +1,29 @@
+#!/bin/sh
+# Read Docker's assignment before netifd changes eth0.
+set -eu
+address=$(ip -4 -o addr show dev eth0 scope global | awk 'NR == 1 {print $4}')
+gateway=$(ip -4 route show default dev eth0 | awk '$2 == "via" {print $3; exit}')
+awk -v ip="${LAN_IP:-${address%/*}}" -v prefix="${LAN_PREFIX:-${address#*/}}" \
+    -v gw="${LAN_GW:-$gateway}" '
+function invalid() {
+    print "Invalid LAN IPv4 address, prefix or gateway" > "/dev/stderr"
+    exit 1
+}
+function ipv4(s, a,i,n) {
+    if (split(s,a,"[.]") != 4) invalid()
+    for (i=1; i<=4; i++) {
+        if (a[i] !~ /^(0|[1-9][0-9]?[0-9]?)$/ || a[i]>255) invalid()
+        n=n*256+a[i]
+    }
+    return n
+}
+BEGIN {
+    if (prefix !~ /^[1-9][0-9]?$/ || prefix>30) invalid()
+    block=2^(32-prefix)
+    x=ipv4(ip)
+    y=ipv4(gw)
+    if (int(x/block)!=int(y/block) || x==y ||
+        x%block==0 || x%block==block-1 || y%block==0 || y%block==block-1) invalid()
+    mask=2^32-block
+    printf "%s %d.%d.%d.%d %s\n",ip,int(mask/2^24),int(mask/2^16)%256,int(mask/256)%256,mask%256,gw
+}'
